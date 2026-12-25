@@ -1,0 +1,151 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------- Auth & RBAC ----------
+model User {
+  id           String   @id @default(uuid())
+  name         String?
+  email        String   @unique
+  passwordHash String
+  role         Role
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  CONTENT_EDITOR
+  BOOKING_MANAGER
+}
+
+// ---------- CMS core ----------
+model Page {
+  id          String   @id @default(uuid())
+  slug        String   @unique
+  title       String
+  description String?
+  status      PageStatus @default(DRAFT)
+  publishedAt DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  sections    PageSection[]
+}
+
+enum PageStatus { DRAFT, PUBLISHED, ARCHIVED }
+
+model PageSection {
+  id          String   @id @default(uuid())
+  page        Page     @relation(fields: [pageId], references: [id])
+  pageId      String
+  kind        String   // e.g. "hero", "faq", "propertyGrid", "testimonial"
+  index       Int      // ordering within the page
+  title       String?
+  content     Json     // validated schema per kind
+  enabled     Boolean  @default(true)
+}
+
+model FaqItem {
+  id        String @id @default(uuid())
+  question  String
+  answer    String
+  page      Page?    @relation(fields: [pageId], references: [id], null: true)
+  pageId    String?
+}
+
+// ---------- Properties ----------
+model Property {
+  id        String   @id @default(uuid())
+  slug      String   @unique
+  name      String
+  type      String
+  area      String
+  city      String
+  state     String
+  country   String = "Nigeria"
+  description String
+  priceKobo Int
+  bedrooms Int
+  bathrooms   Int
+  maxGuests   Int
+  sizeSqM     Int
+  amenities   Json
+  houseRules  Json
+  images      Image[]
+  isActive    Boolean @default(true)
+  isFeatured  Boolean @default(false)
+}
+
+model Image {
+  id        String @id @default(uuid())
+  url       String
+  alt       String?
+  isCover   Boolean @default(false)
+  sortOrder Int
+}
+
+// ---------- Bookings ----------
+model Reservation {
+  id           String @id @default(uuid())
+  property     Property @relation(fields: [propertyId], references: [id])
+  propertyId   String
+  guestName    String?
+  guestEmail   String?
+  guestPhone   String?
+  checkIn      DateTime
+  checkOut     DateTime
+  status       ReservationStatus
+  paymentState PaymentState
+  createdAt    DateTime @default(now())
+}
+
+enum ReservationStatus { PENDING, CONFIRMED, CANCELLED, COMPLETED }
+enum PaymentState { PENDING, PAID, REFUNDED }
+
+// ---------- Testimonials ----------
+model Testimonial {
+  id       String @id @default(uuid())
+  name     String
+  content  String
+  rating   Int? // 1‑5
+  createdAt DateTime @default(now())
+}
+
+// ---------- Opportunities ----------
+model OpportunityCategory {
+  id   String @id @default(uuid())
+  name String
+  slug String @unique
+}
+
+model Opportunity {
+  id             String @id @default(uuid())
+  category       OpportunityCategory @relation(fields: [categoryId], references: [id])
+  categoryId     String
+  title          String
+  slug           String @unique
+  description    String
+  status         OpportunityStatus
+  publishedAt    DateTime?
+}
+
+enum OpportunityStatus { DRAFT, PUBLISHED, ARCHIVED }
+
+// ---------- Audit log ----------
+model AuditLog {
+  id        String @id @default(uuid())
+  performedBy User @relation(fields: [performedById], references: [id])
+  performedById String
+  action      String   // e.g. "PAGE_PUBLISHED", "PROPERTY_EDITED"
+  targetId    String   // uuid of the changed record
+  targetType  String   // "Page", "Property", etc.
+  metadata    Json?    // free‑form details
+  createdAt   DateTime @default(now())
+}
